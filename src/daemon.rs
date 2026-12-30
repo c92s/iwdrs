@@ -39,3 +39,59 @@ impl DaemonInfo {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use rstest::{fixture, rstest};
+
+    use super::*;
+
+    #[fixture]
+    fn info() -> HashMap<String, Variant<'static>> {
+        HashMap::from([
+            ("StateDirectory".to_string(), Variant::from("/var/lib/iwd")),
+            ("Version".to_string(), Variant::from("3.10")),
+            (
+                "NetworkConfigurationEnabled".to_string(),
+                Variant::from(true),
+            ),
+        ])
+    }
+
+    #[rstest]
+    fn from_zbus_map(info: HashMap<String, Variant<'static>>) {
+        let info = DaemonInfo::from_zbus_map(info).unwrap();
+
+        assert_eq!(info.state_dir, PathBuf::from("/var/lib/iwd"));
+        assert_eq!(info.version, "3.10");
+        assert!(info.network_config_enabled);
+    }
+
+    #[rstest]
+    #[case::state_directory("StateDirectory")]
+    #[case::version("Version")]
+    #[case::network_configuration_enabled("NetworkConfigurationEnabled")]
+    #[ignore = "known bug: from_zbus_map panics on a missing field instead of returning an error"]
+    fn from_zbus_map_missing_field(
+        mut info: HashMap<String, Variant<'static>>,
+        #[case] field: &str,
+    ) {
+        info.remove(field);
+
+        assert!(DaemonInfo::from_zbus_map(info).is_err());
+    }
+
+    #[rstest]
+    #[case::state_directory("StateDirectory", Variant::from(1u32))]
+    #[case::version("Version", Variant::from(3.10f64))]
+    #[case::network_configuration_enabled("NetworkConfigurationEnabled", Variant::from("yes"))]
+    fn from_zbus_map_wrong_type(
+        mut info: HashMap<String, Variant<'static>>,
+        #[case] field: &str,
+        #[case] value: Variant<'static>,
+    ) {
+        info.insert(field.to_string(), value);
+
+        assert!(DaemonInfo::from_zbus_map(info).is_err());
+    }
+}

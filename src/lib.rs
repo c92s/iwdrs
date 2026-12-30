@@ -7,6 +7,8 @@ pub mod agent;
 pub mod daemon;
 pub mod device;
 pub mod error;
+#[cfg(test)]
+mod fake_iwd;
 pub mod hidden_network;
 mod iwd_interface;
 pub mod known_network;

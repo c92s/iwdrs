@@ -48,3 +48,103 @@ impl Device {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+    use crate::fake_iwd::{ADAPTER_PATH, FakeAdapter, FakeDevice, FakeIwd, STATION_PATH, path};
+
+    async fn fake_with(device: FakeDevice) -> (FakeIwd, Device) {
+        let fake = FakeIwd::new().await;
+        fake.serve(STATION_PATH, device).await;
+        let device = Device::new(fake.client.clone(), path(STATION_PATH))
+            .await
+            .unwrap();
+        (fake, device)
+    }
+
+    #[tokio::test]
+    async fn properties() {
+        let (_fake, device) = fake_with(FakeDevice::default()).await;
+
+        assert_eq!(device.name().await.unwrap(), "wlan0");
+        assert_eq!(device.address().await.unwrap(), "aa:bb:cc:dd:ee:ff");
+        assert!(device.is_powered().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn adapter() {
+        let (fake, device) = fake_with(FakeDevice::default()).await;
+        fake.serve(ADAPTER_PATH, FakeAdapter::default()).await;
+
+        let adapter = device.adapter().await.unwrap();
+
+        assert_eq!(adapter.name().await.unwrap(), "phy0");
+    }
+
+    #[rstest]
+    #[case("station", Mode::Station)]
+    #[case("ap", Mode::Ap)]
+    #[tokio::test]
+    async fn get_mode(#[case] value: &str, #[case] expected: Mode) {
+        let (_fake, device) = fake_with(FakeDevice {
+            mode: value.to_string(),
+            ..Default::default()
+        })
+        .await;
+
+        assert_eq!(device.get_mode().await.unwrap(), expected);
+    }
+
+    #[tokio::test]
+    #[ignore = "known bug: get_mode panics (unimplemented!) on a mode other than station or ap, e.g. ad-hoc"]
+    async fn get_mode_unknown() {
+        let (_fake, device) = fake_with(FakeDevice {
+            mode: "ad-hoc".to_string(),
+            ..Default::default()
+        })
+        .await;
+
+        assert!(device.get_mode().await.is_err());
+    }
+
+    #[rstest]
+    #[case(Mode::Ap, "ap")]
+    #[case(Mode::Station, "station")]
+    #[tokio::test]
+    async fn set_mode(#[case] mode: Mode, #[case] expected: &str) {
+        let (fake, device) = fake_with(FakeDevice::default()).await;
+
+        device.set_mode(mode).await.unwrap();
+
+        let interface = fake.server.object_server();
+        let interface = interface
+            .interface::<_, FakeDevice>(STATION_PATH)
+            .await
+            .unwrap();
+        assert_eq!(interface.get().await.mode, expected);
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[tokio::test]
+    async fn set_power(#[case] powered: bool) {
+        let (fake, device) = fake_with(FakeDevice {
+            powered: !powered,
+            ..Default::default()
+        })
+        .await;
+
+        device.set_power(powered).await.unwrap();
+
+        let interface = fake.server.object_server();
+        let interface = interface
+            .interface::<_, FakeDevice>(STATION_PATH)
+            .await
+            .unwrap();
+        assert_eq!(interface.get().await.powered, powered);
+    }
+}

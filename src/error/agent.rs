@@ -16,3 +16,15 @@ impl From<Canceled> for zbus::fdo::Error {
         zbus::fdo::Error::Failed(value.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canceled_into_fdo_error() {
+        let error = zbus::fdo::Error::from(Canceled());
+
+        assert_eq!(error, zbus::fdo::Error::Failed("Canceled".to_string()));
+    }
+}
